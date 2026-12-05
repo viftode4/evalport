@@ -31,6 +31,22 @@ metadata and source run IDs are stored under the grader result's
 ResultSet and reconstructs the native evaluator results to check the
 round trip.
 
-This example covers strict message-list matching. The broader proposal
-also covers graph trajectories and other evaluator modes.
+Use `--graph` to run the same round trip with AgentEvals' native
+`GraphTrajectory` format:
+
+```sh
+python examples/langchain-agentevals/roundtrip.py --graph --suite-out graph-suite.json > graph-results.json
+```
+
+The graph evaluator compares the ordered step groups. Identical steps
+score 1.0 and reordered steps score 0.0. The suite also preserves the
+graph's inputs and results in the test-case metadata.
 [LangChain AgentEvals proposal](https://github.com/langchain-ai/agentevals/issues/111)
+
+You can rerun either exported suite in a separate process. The saved
+grader configuration selects the strict message or graph evaluator.
+
+```sh
+python examples/langchain-agentevals/roundtrip.py --suite-in suite.json > replayed-results.json
+python examples/langchain-agentevals/roundtrip.py --suite-in graph-suite.json > replayed-graph-results.json
+```
