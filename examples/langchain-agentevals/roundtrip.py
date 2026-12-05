@@ -1,5 +1,6 @@
 """Offline LangChain AgentEvals trajectory interchange example."""
 
+import argparse
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,6 +67,15 @@ def strict_match_result(case, evaluator_result):
     }
 
 
+def recover_strict_match_result(grader_result):
+    """Reconstruct the native result from an exported strict-match grade."""
+    result = {"key": grader_result["grader_id"], "score": grader_result["passed"]}
+    if "reason" in grader_result:
+        result["comment"] = grader_result["reason"]
+    result.update(grader_result.get("metadata", {}).get(NAMESPACE, {}))
+    return result
+
+
 def validate(document, name):
     schema_dir = Path(__file__).resolve().parents[2] / "schema"
     schemas = {
@@ -82,6 +92,10 @@ def validate(document, name):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite-out", type=Path, help="Write the EvalSuite to this path")
+    args = parser.parse_args()
+
     evaluator_options = {"trajectory_match_mode": "strict"}
     evaluator = create_trajectory_match_evaluator(**evaluator_options)
     user = {"role": "user", "content": "Check the weather in Berlin."}
@@ -125,9 +139,13 @@ def main():
     }
 
     started_at = datetime.now(timezone.utc).isoformat()
-    results = [
-        strict_match_result(case, evaluator(**evaluator_kwargs(case)))
+    native_results = [
+        evaluator(**evaluator_kwargs(case))
         for case in suite["test_cases"]
+    ]
+    results = [
+        strict_match_result(case, native_result)
+        for case, native_result in zip(suite["test_cases"], native_results, strict=True)
     ]
     result_set = {
         "version": "1.0.0",
@@ -136,9 +154,22 @@ def main():
         "started_at": started_at,
         "results": results,
     }
-    validate(result_set, "resultset")
-    assert [result["passed"] for result in results] == [True, False]
-    print(json.dumps(result_set, indent=2))
+    serialized = json.dumps(result_set, indent=2, allow_nan=False)
+    restored = json.loads(serialized)
+    validate(restored, "resultset")
+    assert [result["passed"] for result in restored["results"]] == [True, False]
+    assert [
+        recover_strict_match_result(result["grader_results"][0])
+        for result in restored["results"]
+    ] == [
+        {key: value for key, value in native_result.items() if value is not None}
+        for native_result in native_results
+    ]
+    if args.suite_out is not None:
+        with args.suite_out.open("x", encoding="utf-8") as suite_file:
+            json.dump(suite, suite_file, indent=2, allow_nan=False)
+            suite_file.write("\n")
+    print(serialized)
 
 
 if __name__ == "__main__":

@@ -14,13 +14,22 @@ python -m pip install -r examples/langchain-agentevals/requirements.txt
 python examples/langchain-agentevals/roundtrip.py
 ```
 
-The example writes the ResultSet to stdout. The suite stores JSON text in
+The example writes the ResultSet to stdout. To save both documents, use a
+new path for the suite:
+
+```sh
+python examples/langchain-agentevals/roundtrip.py --suite-out suite.json > results.json
+```
+
+The suite stores JSON text in
 the portable test-case fields and retains the structured messages under
 `metadata.langchain_agentevals` for direct use as evaluator inputs.
 Results use the evaluator's key to link to the suite's grader and preserve
 the Boolean verdict alongside its numeric score. When present, evaluator
 metadata and source run IDs are stored under the grader result's
-`metadata.langchain_agentevals`.
+`metadata.langchain_agentevals`. The example reloads the serialized
+ResultSet and reconstructs the native evaluator results to check the
+round trip.
 
 This example covers strict message-list matching. The broader proposal
 also covers graph trajectories and other evaluator modes.
