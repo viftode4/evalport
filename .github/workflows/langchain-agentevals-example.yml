@@ -1,0 +1,28 @@
+name: LangChain AgentEvals example
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'examples/langchain-agentevals/**'
+      - 'schema/**'
+      - '.github/workflows/langchain-agentevals-example.yml'
+  pull_request:
+    paths:
+      - 'examples/langchain-agentevals/**'
+      - 'schema/**'
+      - '.github/workflows/langchain-agentevals-example.yml'
+
+jobs:
+  langchain-agentevals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install example dependencies
+        run: pip install -r examples/langchain-agentevals/requirements.txt
+      - name: Run the trajectory and result round trip
+        run: |
+          python examples/langchain-agentevals/roundtrip.py --suite-out "$RUNNER_TEMP/suite.json" > "$RUNNER_TEMP/results.json"
