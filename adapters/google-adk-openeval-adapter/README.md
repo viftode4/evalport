@@ -37,8 +37,8 @@ portable prompt and response fields do not change the restored ADK data. Keep
 source metadata intact if you want to convert back.
 
 Simulated conversations, empty datasets and user turns without usable text
-raise an error. Portable fields carry text and tool names only. Scoring rules
-and saved result exports are outside this dataset adapter's scope.
+raise an error. Portable fields carry text and tool names only. Export run
+scores separately as a ResultSet.
 
 ## Export an agentevals run
 
