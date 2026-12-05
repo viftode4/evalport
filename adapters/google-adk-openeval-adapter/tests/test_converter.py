@@ -3,9 +3,9 @@ from importlib.util import find_spec
 from typing import Any
 
 import pytest
-from openeval.validate import validate_suite
+from openeval.validate import validate_result_set, validate_suite
 
-from google_adk_openeval_adapter import from_openeval, to_openeval
+from google_adk_openeval_adapter import from_openeval, run_to_openeval, to_openeval
 
 
 @pytest.fixture
@@ -145,3 +145,54 @@ def test_typed_google_adk_evalset(eval_set: dict[str, Any]) -> None:
     ]
     assert suite["test_cases"][0]["expected_tools"] == expected_tools
     assert EvalSet.model_validate(from_openeval(suite)) == model
+
+
+class _RunFixture:
+    def model_dump(self, *, mode: str, exclude_unset: bool) -> dict[str, Any]:
+        return {
+            "run_id": "weather-run",
+            "errors": [],
+            "trace_results": [
+                {
+                    "trace_id": "first",
+                    "eval_case_id": "forecast",
+                    "metric_results": [
+                        {
+                            "metric_name": "answer",
+                            "score": 1.0,
+                            "eval_status": "PASSED",
+                            "error": None,
+                        }
+                    ],
+                },
+                {
+                    "trace_id": "second",
+                    "eval_case_id": "forecast",
+                    "metric_results": [],
+                },
+            ],
+        }
+
+
+def test_run_export_keeps_attempts_and_missing_grader_results(eval_set: dict[str, Any]) -> None:
+    suite = to_openeval(eval_set, metric_names=["answer"])
+    result_set = run_to_openeval(_RunFixture(), suite, started_at="2026-01-01T00:00:00Z")
+
+    assert validate_result_set(result_set).valid
+    assert result_set["suite_id"] == suite["id"]
+    first, second = result_set["results"]
+    assert [first["attempt"], second["attempt"]] == [1, 2]
+    assert first["test_case_id"] == second["test_case_id"] == suite["test_cases"][0]["id"]
+    assert first["passed"] is True
+    assert first["grader_results"][0]["score"] == 1.0
+    assert second["passed"] is False
+    assert second["grader_results"] == [
+        {"grader_id": "answer", "type": "custom", "score": None, "passed": False}
+    ]
+
+
+def test_run_export_rejects_metrics_without_grader_mapping(eval_set: dict[str, Any]) -> None:
+    suite = to_openeval(eval_set, metric_names=["different-metric"])
+
+    with pytest.raises(ValueError, match="metrics without native graders"):
+        run_to_openeval(_RunFixture(), suite, started_at="2026-01-01T00:00:00Z")
