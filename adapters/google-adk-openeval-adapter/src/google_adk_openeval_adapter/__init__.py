@@ -200,13 +200,17 @@ def run_to_openeval(
             result["attempt"] = attempts[case_id]
         results.append(result)
 
+    run_metadata = {"errors": source["errors"]}
+    if source.get("performance_metrics") is not None:
+        run_metadata["performance_metrics"] = source["performance_metrics"]
+
     document = {
         "version": OPENEVAL_VERSION,
         "suite_id": suite["id"],
         "run_id": source["run_id"] if run_id is None else run_id,
         "started_at": started_at,
         "results": results,
-        "metadata": {"agentevals": {"errors": source["errors"]}},
+        "metadata": {"agentevals": run_metadata},
     }
     validation = validate_result_set(document)
     if not validation.valid:
