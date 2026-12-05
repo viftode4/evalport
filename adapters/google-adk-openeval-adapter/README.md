@@ -39,3 +39,22 @@ source metadata intact if you want to convert back.
 Simulated conversations, empty datasets and user turns without usable text
 raise an error. Portable fields carry text and tool names only. Scoring rules
 and saved result exports are outside this dataset adapter's scope.
+
+## Export an agentevals run
+
+Pass the metric names you configured in agentevals when exporting the suite,
+then pass the runner's typed `RunResult` to the ResultSet exporter.
+
+```python
+from google_adk_openeval_adapter import run_to_openeval, to_openeval
+
+suite = to_openeval(eval_set, metric_names=["tool_trajectory_avg_score"])
+result_set = run_to_openeval(run_result, suite, started_at=run_started_at)
+```
+
+Supply the run's actual RFC 3339 start time and, if its model has no run ID,
+pass `run_id` explicitly. The runner must expose `TraceResult.eval_case_id`.
+Every trace must match an exported case and every observed metric needs a
+corresponding grader. Missing or unevaluated metrics have a null score and
+cannot pass. Repeated cases receive one-based attempts in runner result order.
+Trace and metric metadata retain the original identifiers, statuses and details.
