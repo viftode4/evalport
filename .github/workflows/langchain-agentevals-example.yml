@@ -26,3 +26,4 @@ jobs:
       - name: Run the trajectory and result round trip
         run: |
           python examples/langchain-agentevals/roundtrip.py --suite-out "$RUNNER_TEMP/suite.json" > "$RUNNER_TEMP/results.json"
+          python examples/langchain-agentevals/roundtrip.py --graph --suite-out "$RUNNER_TEMP/graph-suite.json" > "$RUNNER_TEMP/graph-results.json"
