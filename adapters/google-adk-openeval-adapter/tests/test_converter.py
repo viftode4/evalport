@@ -152,6 +152,7 @@ class _RunFixture:
         return {
             "run_id": "weather-run",
             "errors": [],
+            "performance_metrics": {"latency_ms": 125},
             "trace_results": [
                 {
                     "trace_id": "first",
@@ -180,6 +181,10 @@ def test_run_export_keeps_attempts_and_missing_grader_results(eval_set: dict[str
 
     assert validate_result_set(result_set).valid
     assert result_set["suite_id"] == suite["id"]
+    assert result_set["metadata"]["agentevals"] == {
+        "errors": [],
+        "performance_metrics": {"latency_ms": 125},
+    }
     first, second = result_set["results"]
     assert [first["attempt"], second["attempt"]] == [1, 2]
     assert first["test_case_id"] == second["test_case_id"] == suite["test_cases"][0]["id"]
