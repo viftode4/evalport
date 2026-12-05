@@ -55,6 +55,8 @@ result_set = run_to_openeval(run_result, suite, started_at=run_started_at)
 Supply the run's actual RFC 3339 start time and, if its model has no run ID,
 pass `run_id` explicitly. The runner must expose `TraceResult.eval_case_id`.
 Every trace must match an exported case and every observed metric needs a
-corresponding grader. Missing or unevaluated metrics have a null score and
-cannot pass. Repeated cases receive one-based attempts in runner result order.
+corresponding grader. Missing or unevaluated metrics have a null score. A case
+passes when it has at least one scored grader and every scored grader passes.
+Cases without scores are marked unscored. Repeated cases receive one-based
+attempts in runner result order.
 Trace and metric metadata retain the original identifiers, statuses and details.

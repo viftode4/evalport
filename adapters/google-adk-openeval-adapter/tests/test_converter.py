@@ -176,7 +176,7 @@ class _RunFixture:
 
 
 def test_run_export_keeps_attempts_and_missing_grader_results(eval_set: dict[str, Any]) -> None:
-    suite = to_openeval(eval_set, metric_names=["answer"])
+    suite = to_openeval(eval_set, metric_names=["answer", "relevance"])
     result_set = run_to_openeval(_RunFixture(), suite, started_at="2026-01-01T00:00:00Z")
 
     assert validate_result_set(result_set).valid
@@ -190,9 +190,12 @@ def test_run_export_keeps_attempts_and_missing_grader_results(eval_set: dict[str
     assert first["test_case_id"] == second["test_case_id"] == suite["test_cases"][0]["id"]
     assert first["passed"] is True
     assert first["grader_results"][0]["score"] == 1.0
+    assert first["grader_results"][1]["score"] is None
     assert second["passed"] is False
+    assert second["metadata"]["openeval.aggregation_status"] == "unscored"
     assert second["grader_results"] == [
-        {"grader_id": "answer", "type": "custom", "score": None, "passed": False}
+        {"grader_id": name, "type": "custom", "score": None, "passed": False}
+        for name in ("answer", "relevance")
     ]
 
 

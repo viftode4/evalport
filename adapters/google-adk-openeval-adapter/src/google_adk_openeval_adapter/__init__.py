@@ -185,9 +185,10 @@ def run_to_openeval(
         grader_results = [
             _metric_to_openeval(name, metrics.get(name)) for name in case_graders
         ]
+        scored_graders = [item for item in grader_results if item["score"] is not None]
         result = {
             "test_case_id": case_id,
-            "passed": bool(grader_results) and all(item["passed"] for item in grader_results),
+            "passed": bool(scored_graders) and all(item["passed"] for item in scored_graders),
             "grader_results": grader_results,
             "metadata": {
                 "agentevals": {
@@ -195,6 +196,8 @@ def run_to_openeval(
                 }
             },
         }
+        if not scored_graders:
+            result["metadata"]["openeval.aggregation_status"] = "unscored"
         if totals[case_id] > 1:
             attempts[case_id] += 1
             result["attempt"] = attempts[case_id]
