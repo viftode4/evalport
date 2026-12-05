@@ -1,0 +1,2 @@
+agentevals==0.0.9
+jsonschema==4.26.0
