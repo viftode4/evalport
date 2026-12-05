@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from agentevals.graph_trajectory.strict import graph_trajectory_strict_match
 from agentevals.trajectory.match import create_trajectory_match_evaluator
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
@@ -13,10 +14,12 @@ from referencing import Registry, Resource
 
 NAMESPACE = "langchain_agentevals"
 GRADER_TYPE = "custom"
+MESSAGE_HANDLER = "agentevals.trajectory.match.create_trajectory_match_evaluator"
+GRAPH_HANDLER = "agentevals.graph_trajectory.strict.graph_trajectory_strict_match"
 
 
 def make_case(case_id, outputs, reference_outputs, grader_id):
-    """Keep ordered messages and tool-call payloads in namespaced metadata."""
+    """Keep native trajectory data in namespaced metadata."""
     native = {"outputs": outputs, "reference_outputs": reference_outputs}
     return {
         "id": case_id,
@@ -41,7 +44,7 @@ def strict_match_result(case, evaluator_result):
     """Convert the Boolean result of the deterministic strict evaluator."""
     grader_id = evaluator_result["key"]
     score = evaluator_result["score"]
-    if grader_id not in case["graders"] or not isinstance(score, bool):
+    if case.get("graders") != [grader_id] or not isinstance(score, bool):
         raise ValueError("Expected a mapped grader and a Boolean strict-match score")
 
     grader_result = {
@@ -91,13 +94,7 @@ def validate(document, name):
     ).validate(document)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite-out", type=Path, help="Write the EvalSuite to this path")
-    args = parser.parse_args()
-
-    evaluator_options = {"trajectory_match_mode": "strict"}
-    evaluator = create_trajectory_match_evaluator(**evaluator_options)
+def message_cases():
     user = {"role": "user", "content": "Check the weather in Berlin."}
     tool_call = {
         "role": "assistant",
@@ -111,32 +108,80 @@ def main():
     reference = [user, tool_call]
     mismatch = json.loads(json.dumps(reference))
     mismatch[1]["tool_calls"][0]["function"]["arguments"] = '{"city":"Paris"}'
+    return reference, mismatch
+
+
+def graph_cases():
+    reference = {
+        "inputs": [{"role": "user", "content": "Check the weather in Berlin."}],
+        "results": [{"role": "assistant", "content": "Clear skies."}],
+        "steps": [["plan"], ["weather"], ["respond"]],
+    }
+    mismatch = {**reference, "steps": [["plan"], ["respond"], ["weather"]]}
+    return reference, mismatch
+
+
+def build_demo_suite(graph):
+    if graph:
+        reference, mismatch = graph_cases()
+        handler = GRAPH_HANDLER
+        options = {}
+        suite_id = "graph-trajectory-demo"
+        case_ids = ("matching-graph-steps", "reordered-graph-steps")
+        evaluator = graph_trajectory_strict_match
+    else:
+        reference, mismatch = message_cases()
+        handler = MESSAGE_HANDLER
+        options = {"trajectory_match_mode": "strict"}
+        suite_id = "trajectory-demo"
+        case_ids = ("matching-tool-call", "different-tool-argument")
+        evaluator = create_trajectory_match_evaluator(**options)
+
     grader_id = evaluator(outputs=reference, reference_outputs=reference)["key"]
-    suite = {
+    return {
         "version": "1.0.0",
-        "id": "trajectory-demo",
+        "id": suite_id,
         "graders": [{
             "id": grader_id,
             "type": GRADER_TYPE,
-            "params": {
-                "handler": "agentevals.trajectory.match.create_trajectory_match_evaluator",
-                "options": evaluator_options,
-            },
+            "params": {"handler": handler, "options": options},
         }],
         "test_cases": [
-            make_case("matching-tool-call", reference, reference, grader_id),
-            make_case("different-tool-argument", mismatch, reference, grader_id),
+            make_case(case_ids[0], reference, reference, grader_id),
+            make_case(case_ids[1], mismatch, reference, grader_id),
         ],
     }
-    suite = json.loads(json.dumps(suite))
+
+
+def evaluator_from_suite(suite):
+    if len(suite["graders"]) != 1 or suite["graders"][0]["type"] != GRADER_TYPE:
+        raise ValueError("Expected exactly one custom AgentEvals grader")
+    grader = suite["graders"][0]
+    if any(case.get("graders") != [grader["id"]] for case in suite["test_cases"]):
+        raise ValueError("Expected each test case to reference the suite's AgentEvals grader")
+    params = grader.get("params", {})
+    handler, options = params.get("handler"), params.get("options")
+    if handler == MESSAGE_HANDLER and options == {"trajectory_match_mode": "strict"}:
+        return create_trajectory_match_evaluator(**options)
+    if handler == GRAPH_HANDLER and options == {}:
+        return graph_trajectory_strict_match
+    raise ValueError("Expected the strict AgentEvals message or graph evaluator")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite-out", type=Path, help="Write the EvalSuite to this path")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--suite-in", type=Path, help="Replay an exported EvalSuite")
+    source.add_argument("--graph", action="store_true", help="Generate graph step cases")
+    args = parser.parse_args()
+
+    if args.suite_in is None:
+        suite = json.loads(json.dumps(build_demo_suite(args.graph)))
+    else:
+        suite = json.loads(args.suite_in.read_text(encoding="utf-8"))
     validate(suite, "suite")
-    evaluator = create_trajectory_match_evaluator(
-        **suite["graders"][0]["params"]["options"]
-    )
-    assert evaluator_kwargs(suite["test_cases"][1]) == {
-        "outputs": mismatch,
-        "reference_outputs": reference,
-    }
+    evaluator = evaluator_from_suite(suite)
 
     started_at = datetime.now(timezone.utc).isoformat()
     native_results = [
@@ -157,7 +202,8 @@ def main():
     serialized = json.dumps(result_set, indent=2, allow_nan=False)
     restored = json.loads(serialized)
     validate(restored, "resultset")
-    assert [result["passed"] for result in restored["results"]] == [True, False]
+    if args.suite_in is None:
+        assert [result["passed"] for result in restored["results"]] == [True, False]
     assert [
         recover_strict_match_result(result["grader_results"][0])
         for result in restored["results"]
