@@ -27,3 +27,20 @@ jobs:
         run: |
           python examples/langchain-agentevals/roundtrip.py --suite-out "$RUNNER_TEMP/suite.json" > "$RUNNER_TEMP/results.json"
           python examples/langchain-agentevals/roundtrip.py --graph --suite-out "$RUNNER_TEMP/graph-suite.json" > "$RUNNER_TEMP/graph-results.json"
+      - name: Verify saved suites reproduce the original results
+        working-directory: ${{ runner.temp }}
+        env:
+          EXAMPLE: ${{ github.workspace }}/examples/langchain-agentevals/roundtrip.py
+        run: |
+          python "$EXAMPLE" --suite-in suite.json > replayed-results.json
+          python "$EXAMPLE" --suite-in graph-suite.json > replayed-graph-results.json
+          python - <<'PYTHON'
+          import json
+          from pathlib import Path
+
+          for prefix in ("", "graph-"):
+              original = json.loads(Path(f"{prefix}results.json").read_text())
+              replayed = json.loads(Path(f"replayed-{prefix}results.json").read_text())
+              assert original["suite_id"] == replayed["suite_id"]
+              assert original["results"] == replayed["results"]
+          PYTHON
